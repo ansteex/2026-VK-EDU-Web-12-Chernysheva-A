@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
 from django.db import models
+from django.templatetags.static import static
 
 
 class Profile(models.Model):
@@ -9,11 +10,18 @@ class Profile(models.Model):
         related_name='profile',
         verbose_name='пользователь',
     )
-    avatar = models.CharField(
+    avatar = models.ImageField(
         'аватар',
-        max_length=255,
-        default='img/avatar.png',
+        upload_to='avatars/',
+        blank=True,
     )
+
+    @property
+    def avatar_url(self):
+        """Return an uploaded avatar or the bundled default image."""
+        if self.avatar and self.avatar.storage.exists(self.avatar.name):
+            return self.avatar.url
+        return static('img/avatar.png')
 
     class Meta:
         verbose_name = 'профиль'

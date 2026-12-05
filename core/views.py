@@ -29,7 +29,7 @@ def login_view(request):
 
 
 def signup(request):
-    form = SignupForm(request.POST or None)
+    form = SignupForm(request.POST or None, request.FILES or None)
 
     if request.method == 'POST' and form.is_valid():
         user = form.save()
@@ -55,7 +55,11 @@ def logout_view(request):
 
 @login_required
 def profile(request):
-    form = ProfileForm(request.POST or None, instance=request.user)
+    form = ProfileForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=request.user,
+    )
 
     if request.method == 'POST' and form.is_valid():
         form.save()

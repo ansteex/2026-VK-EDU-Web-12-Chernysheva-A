@@ -1,9 +1,7 @@
-{% load static %}
-
 <article class="answer" id="answer-{{ answer.id }}">
     <div class="answer-content">
         <img
-            src="{% static answer.author.profile.avatar %}"
+            src="{{ answer.author.profile.avatar_url }}"
             alt="Аватар автора ответа"
         >
 
@@ -14,8 +12,10 @@
             <label>
                 <input
                     type="checkbox"
+                    class="correct-answer-checkbox"
+                    data-correct-url="{% url 'questions:mark_correct' answer_id=answer.id %}"
                     {% if answer.is_correct %}checked{% endif %}
-                    disabled
+                    {% if user.id != question.author_id %}disabled{% endif %}
                 >
                 Правильный ответ
             </label>
@@ -26,11 +26,12 @@
         <time>{{ answer.created_at|date:"d.m.Y H:i" }}</time>
     </div>
 
-    <div class="votes">
+    <div class="votes" data-vote-url="{% url 'questions:vote_answer' answer_id=answer.id %}">
         <span class="vote-count">{{ answer.rating }}</span>
         <button
             type="button"
-            class="vote-button"
+            class="vote-button{% if answer.user_vote == 1 %} liked{% endif %}"
+            data-vote-value="1"
             {% if not user.is_authenticated %}
                 disabled title="Войдите, чтобы поставить оценку"
             {% endif %}
@@ -39,7 +40,8 @@
         </button>
         <button
             type="button"
-            class="vote-button"
+            class="vote-button{% if answer.user_vote == -1 %} disliked{% endif %}"
+            data-vote-value="-1"
             {% if not user.is_authenticated %}
                 disabled title="Войдите, чтобы поставить оценку"
             {% endif %}

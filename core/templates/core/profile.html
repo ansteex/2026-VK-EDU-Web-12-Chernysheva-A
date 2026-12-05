@@ -9,12 +9,12 @@
     <section class="profile-page">
         <h1>Настройки профиля</h1>
 
-        <form method="post">
+        <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
 
             <p>Текущая аватарка:</p>
             <img
-                src="{% static 'img/avatar.png' %}"
+                src="{{ user.profile.avatar_url }}"
                 class="profile-avatar"
                 alt="Текущая аватарка пользователя"
             >

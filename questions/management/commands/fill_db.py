@@ -64,17 +64,7 @@ class Command(BaseCommand):
             .values_list('id', flat=True)
         )
 
-        profiles = (
-            Profile(
-                user_id=user_id,
-                avatar=(
-                    'img/avatar.png'
-                    if index % 7 == 0
-                    else f'img/avatar{index % 7}.png'
-                ),
-            )
-            for index, user_id in enumerate(user_ids)
-        )
+        profiles = (Profile(user_id=user_id) for user_id in user_ids)
         create_in_batches(Profile, profiles)
         self.stdout.write(f'Пользователи: {len(user_ids)}')
 

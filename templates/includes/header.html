@@ -1,5 +1,3 @@
-{% load static %}
-
 <header class="class-header">
     <div class="logo">
         <a href="{% url 'questions:index' %}">
@@ -23,8 +21,8 @@
             <div class="user-block">
                 <img
                     class="header-avatar"
-                    src="{% static 'img/avatar.png' %}"
-                    alt="Аватар пользователя Anna"
+                    src="{{ user.profile.avatar_url }}"
+                    alt="Аватар пользователя {{ user.username }}"
                 >
                 <a href="{% url 'core:profile' %}">
                     {{ user.username }}
