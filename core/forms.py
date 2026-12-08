@@ -1,8 +1,25 @@
+from pathlib import Path
+
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
+from django.db import transaction
 
 from .models import Profile
+
+
+MAX_AVATAR_SIZE = 5 * 1024 * 1024
+ALLOWED_AVATAR_EXTENSIONS = {'.jpg', '.jpeg', '.png'}
+
+
+def validate_avatar(avatar):
+    if not avatar:
+        return avatar
+    if Path(avatar.name).suffix.lower() not in ALLOWED_AVATAR_EXTENSIONS:
+        raise forms.ValidationError('Допустимые форматы аватара: JPG и PNG.')
+    if avatar.size > MAX_AVATAR_SIZE:
+        raise forms.ValidationError('Размер аватара не должен превышать 5 МБ.')
+    return avatar
 
 
 class LoginForm(AuthenticationForm):
@@ -29,13 +46,18 @@ class SignupForm(UserCreationForm):
             field.widget.attrs['class'] = 'form-control'
 
     def save(self, commit=True):
-        user = super().save(commit)
+        user = super().save(commit=False)
         if commit:
-            Profile.objects.create(
-                user=user,
-                avatar=self.cleaned_data.get('avatar'),
-            )
+            with transaction.atomic():
+                user.save()
+                Profile.objects.create(
+                    user=user,
+                    avatar=self.cleaned_data.get('avatar'),
+                )
         return user
+
+    def clean_avatar(self):
+        return validate_avatar(self.cleaned_data.get('avatar'))
 
 
 class ProfileForm(forms.ModelForm):
@@ -65,3 +87,6 @@ class ProfileForm(forms.ModelForm):
                 profile.avatar = avatar
                 profile.save(update_fields=['avatar'])
         return user
+
+    def clean_avatar(self):
+        return validate_avatar(self.cleaned_data.get('avatar'))

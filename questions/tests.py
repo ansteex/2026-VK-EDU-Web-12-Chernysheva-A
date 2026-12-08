@@ -1,10 +1,51 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
 from core.models import Profile
 
-from .models import Answer, AnswerLike, Question, QuestionLike
+from .forms import QuestionForm
+from .models import Answer, AnswerLike, Question, QuestionLike, Tag
+
+
+class QuestionFormTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.author = User.objects.create_user('form-author', password='password')
+
+    def test_question_and_tags_are_saved_atomically(self):
+        form = QuestionForm(data={
+            'title': 'Вопрос',
+            'text': 'Текст вопроса',
+            'tags': 'django',
+        })
+        self.assertTrue(form.is_valid())
+
+        with patch(
+            'questions.forms.Tag.objects.get_or_create',
+            side_effect=RuntimeError('tag creation failed'),
+        ), self.assertRaises(RuntimeError):
+            form.save(self.author)
+
+        self.assertFalse(Question.objects.filter(title='Вопрос').exists())
+
+    def test_tags_with_same_slug_are_kept_separate(self):
+        form = QuestionForm(data={
+            'title': 'Языки',
+            'text': 'Какой язык выбрать?',
+            'tags': 'c++, c#',
+        })
+        self.assertTrue(form.is_valid())
+
+        question = form.save(self.author)
+
+        self.assertEqual(
+            set(question.tags.values_list('name', flat=True)),
+            {'c++', 'c#'},
+        )
+        self.assertEqual(Tag.objects.values('slug').distinct().count(), 2)
 
 
 class AjaxActionsTests(TestCase):

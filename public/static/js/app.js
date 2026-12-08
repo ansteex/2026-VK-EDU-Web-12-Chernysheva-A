@@ -15,11 +15,14 @@ async function postForm(url, data) {
         },
         body: new URLSearchParams(data),
     });
-    const result = await response.json();
     if (!response.ok) {
-        throw new Error(result.error || 'Не удалось выполнить запрос.');
+        const contentType = response.headers.get('content-type') || '';
+        const result = contentType.includes('application/json')
+            ? await response.json()
+            : null;
+        throw new Error(result?.error || `Ошибка запроса (${response.status}).`);
     }
-    return result;
+    return response.json();
 }
 
 document.addEventListener('click', async (event) => {

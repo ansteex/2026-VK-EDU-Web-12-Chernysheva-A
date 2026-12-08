@@ -1,6 +1,14 @@
+from pathlib import Path
+from uuid import uuid4
+
 from django.contrib.auth.models import User
 from django.db import models
 from django.templatetags.static import static
+
+
+def avatar_upload_to(instance, filename):
+    extension = Path(filename).suffix.lower()
+    return f'avatars/{uuid4().hex}{extension}'
 
 
 class Profile(models.Model):
@@ -12,7 +20,7 @@ class Profile(models.Model):
     )
     avatar = models.ImageField(
         'аватар',
-        upload_to='avatars/',
+        upload_to=avatar_upload_to,
         blank=True,
     )
 

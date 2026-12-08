@@ -1,7 +1,18 @@
 from django import forms
+from django.db import transaction
 from django.utils.text import slugify
 
 from .models import Answer, Question, Tag
+
+
+def unique_tag_slug(name):
+    base_slug = slugify(name, allow_unicode=True)
+    slug = base_slug
+    suffix = 2
+    while Tag.objects.filter(slug=slug).exists():
+        slug = f'{base_slug}-{suffix}'
+        suffix += 1
+    return slug
 
 
 class QuestionForm(forms.ModelForm):
@@ -49,15 +60,16 @@ class QuestionForm(forms.ModelForm):
         question.author = author
 
         if commit:
-            question.save()
-            tags = []
-            for name in self.cleaned_data['tags']:
-                tag, _ = Tag.objects.get_or_create(
-                    slug=slugify(name, allow_unicode=True),
-                    defaults={'name': name},
-                )
-                tags.append(tag)
-            question.tags.set(tags)
+            with transaction.atomic():
+                question.save()
+                tags = []
+                for name in self.cleaned_data['tags']:
+                    tag, _ = Tag.objects.get_or_create(
+                        name=name,
+                        defaults={'slug': unique_tag_slug(name)},
+                    )
+                    tags.append(tag)
+                question.tags.set(tags)
 
         return question
 
