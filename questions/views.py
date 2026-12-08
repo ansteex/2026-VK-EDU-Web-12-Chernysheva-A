@@ -1,154 +1,194 @@
-from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from django.http import Http404
-from django.shortcuts import render
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
+from django.db import transaction
+from django.db.models import F, IntegerField, OuterRef, Subquery, Value
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from .forms import AnswerForm, QuestionForm
+from .models import Answer, AnswerLike, Question, QuestionLike, Tag
+from .utils import paginate
 
 
-AVATARS = (
-    'img/avatar.png',
-    'img/avatar1.png',
-    'img/avatar2.png',
-)
-
-VOTE_STATES = ('liked', 'disliked', None)
-
-TAG_SETS = (
-    (
-        {'name': 'Python', 'slug': 'python'},
-        {'name': 'Django', 'slug': 'django'},
-    ),
-    (
-        {'name': 'HTML', 'slug': 'html'},
-        {'name': 'CSS', 'slug': 'css'},
-    ),
-    (
-        {'name': 'C++', 'slug': 'cpp'},
-        {'name': 'Операционная система', 'slug': 'os'},
-    ),
-)
-
-QUESTION_TITLES = (
-    'Мне нужно сверху вниз описать структуру виртуального адресного пространства процесса в архитектуре x86.',
-    'Что такое процесс в UNIX?',
-    'В каких двух режимах может выполняться процесс?',
-    'Как операционная система планирует процессы?',
-    'Что происходит во время системного вызова fork()?',
-)
-
-QUESTION_LIST = [
-    {
-        'id': number,
-        'title': QUESTION_TITLES[(number - 1) % len(QUESTION_TITLES)],
-        'text': (
-            'Помогите разобраться с процессами, памятью и режимами '
-            'выполнения в операционной системе.'
-        ),
-        'avatar': AVATARS[(number - 1) % len(AVATARS)],
-        'rating': number % 11,
-        'answers_count': 35 if number == 1 else (number * 3) % 12,
-        'created_at': '4 ноября 2026, 12:30',
-        'vote_state': VOTE_STATES[(number - 1) % len(VOTE_STATES)],
-        'tags': TAG_SETS[(number - 1) % len(TAG_SETS)],
-    }
-    for number in range(1, 31)
-]
+ANSWERS_PER_PAGE = 10
 
 
-def make_answers(question_id, answers_count):
-    return [
-        {
-            'id': number,
-            'author': f'Кто-то{number}',
-            'text': (
-                'Процесс может выполняться в пользовательском режиме '
-                'или в режиме ядра операционной системы.'
-            ),
-            'avatar': AVATARS[number % len(AVATARS)],
-            'rating': (answers_count - number) % 17,
-            'created_at': '4 ноября 2026, 13:00',
-            'vote_state': VOTE_STATES[number % len(VOTE_STATES)],
-            'is_correct': question_id == 1 and number == 1,
-        }
-        for number in range(1, answers_count + 1)
-    ]
+def with_question_user_vote(queryset, user):
+    if not user.is_authenticated:
+        return queryset.annotate(user_vote=Value(0, output_field=IntegerField()))
+    vote = QuestionLike.objects.filter(
+        user=user,
+        question=OuterRef('pk'),
+    ).values('value')[:1]
+    return queryset.annotate(
+        user_vote=Subquery(vote, output_field=IntegerField()),
+    )
 
 
-def paginate(objects_list, request, per_page=10):
-    paginator = Paginator(objects_list, per_page)
-    page_number = request.GET.get('page', 1)
-
-    try:
-        page = paginator.page(page_number)
-    except PageNotAnInteger:
-        page = paginator.page(1)
-    except EmptyPage:
-        page = paginator.page(paginator.num_pages)
-
-    return page
+def with_answer_user_vote(queryset, user):
+    if not user.is_authenticated:
+        return queryset.annotate(user_vote=Value(0, output_field=IntegerField()))
+    vote = AnswerLike.objects.filter(
+        user=user,
+        answer=OuterRef('pk'),
+    ).values('value')[:1]
+    return queryset.annotate(
+        user_vote=Subquery(vote, output_field=IntegerField()),
+    )
 
 
 def index(request):
-    page = paginate(QUESTION_LIST, request, per_page=5)
-    context = {
-        'questions': page.object_list,
-        'page_obj': page,
-    }
-    return render(request, 'questions/index.html', context)
+    questions = with_question_user_vote(Question.objects.new(), request.user)
+    page = paginate(questions, request)
+    return render(request, 'questions/index.html', {
+        'questions': page.object_list, 'page_obj': page,
+    })
 
 
 def hot(request):
-    questions = sorted(
-        QUESTION_LIST,
-        key=lambda question: question['rating'],
-        reverse=True,
-    )
-    page = paginate(questions, request, per_page=5)
-    context = {
-        'questions': page.object_list,
-        'page_obj': page,
-    }
-    return render(request, 'questions/hot.html', context)
+    questions = with_question_user_vote(Question.objects.best(), request.user)
+    page = paginate(questions, request)
+    return render(request, 'questions/hot.html', {
+        'questions': page.object_list, 'page_obj': page,
+    })
 
 
 def tag_questions(request, tag):
-    questions = [
-        question
-        for question in QUESTION_LIST
-        if any(question_tag['slug'] == tag for question_tag in question['tags'])
-    ]
-    page = paginate(questions, request, per_page=5)
-    context = {
-        'questions': page.object_list,
-        'page_obj': page,
-        'tag': tag,
-    }
-    return render(request, 'questions/tag.html', context)
+    tag_obj = get_object_or_404(Tag, slug=tag)
+    page = paginate(
+        with_question_user_vote(Question.objects.by_tag(tag_obj), request.user),
+        request,
+    )
+    return render(request, 'questions/tag.html', {
+        'questions': page.object_list, 'page_obj': page, 'tag': tag_obj,
+    })
 
 
 def question_detail(request, question_id):
-    question = next(
-        (
-            question
-            for question in QUESTION_LIST
-            if question['id'] == question_id
-        ),
-        None,
+    question = get_object_or_404(
+        with_question_user_vote(Question.objects.with_details(), request.user),
+        pk=question_id,
     )
-    if question is None:
-        raise Http404('Вопрос не найден')
 
-    answers = sorted(
-        make_answers(question_id, question['answers_count']),
-        key=lambda answer: answer['rating'],
-        reverse=True,
+    if request.method == 'POST' and not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+
+    form = AnswerForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        answer = form.save(request.user, question)
+        answers_count = question.answers.count()
+        page_number = (answers_count - 1) // ANSWERS_PER_PAGE + 1
+        return redirect(
+            f'{question.get_absolute_url()}?page={page_number}#answer-{answer.pk}'
+        )
+
+    answers = with_answer_user_vote(
+        question.answers.with_details().order_by('created_at', 'id'),
+        request.user,
     )
-    page = paginate(answers, request, per_page=30)
-    context = {
+    page = paginate(answers, request, per_page=ANSWERS_PER_PAGE)
+    return render(request, 'questions/question.html', {
         'question': question,
         'answers': page.object_list,
         'page_obj': page,
-    }
-    return render(request, 'questions/question.html', context)
+        'form': form,
+    })
 
 
+@login_required
 def ask(request):
-    return render(request, 'questions/ask.html')
+    form = QuestionForm(request.POST or None)
+
+    if request.method == 'POST' and form.is_valid():
+        question = form.save(request.user)
+        return redirect(question)
+
+    return render(request, 'questions/ask.html', {'form': form})
+
+
+def _change_vote(request, model, like_model, target_field, object_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Требуется авторизация.'}, status=401)
+
+    try:
+        value = int(request.POST.get('value', ''))
+    except (TypeError, ValueError):
+        value = 0
+    if value not in (like_model.LIKE, like_model.DISLIKE):
+        return JsonResponse({'error': 'Недопустимая оценка.'}, status=400)
+
+    with transaction.atomic():
+        target = get_object_or_404(model.objects.select_for_update(), pk=object_id)
+        lookup = {'user': request.user, target_field: target}
+        vote = like_model.objects.filter(**lookup).first()
+
+        if vote is None:
+            like_model.objects.create(value=value, **lookup)
+            delta = value
+            user_vote = value
+        elif vote.value == value:
+            vote.delete()
+            delta = -value
+            user_vote = 0
+        else:
+            delta = value - vote.value
+            vote.value = value
+            vote.save(update_fields=['value'])
+            user_vote = value
+
+        model.objects.filter(pk=target.pk).update(rating=F('rating') + delta)
+        target.refresh_from_db(fields=['rating'])
+
+    return JsonResponse({'rating': target.rating, 'user_vote': user_vote})
+
+
+@require_POST
+def vote_question(request, question_id):
+    return _change_vote(
+        request, Question, QuestionLike, 'question', question_id,
+    )
+
+
+@require_POST
+def vote_answer(request, answer_id):
+    return _change_vote(request, Answer, AnswerLike, 'answer', answer_id)
+
+
+@require_POST
+def mark_correct(request, answer_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({'error': 'Требуется авторизация.'}, status=401)
+
+    raw_value = request.POST.get('is_correct')
+    if raw_value not in ('true', 'false'):
+        return JsonResponse({'error': 'Недопустимое значение.'}, status=400)
+    is_correct = raw_value == 'true'
+
+    with transaction.atomic():
+        answer = get_object_or_404(
+            Answer.objects.select_for_update().select_related('question'),
+            pk=answer_id,
+        )
+        if answer.question.author_id != request.user.id:
+            return JsonResponse(
+                {'error': 'Только автор вопроса может выбрать верный ответ.'},
+                status=403,
+            )
+
+        cleared_ids = []
+        if is_correct:
+            cleared_ids = list(
+                Answer.objects.filter(
+                    question=answer.question,
+                    is_correct=True,
+                ).exclude(pk=answer.pk).values_list('pk', flat=True)
+            )
+            Answer.objects.filter(pk__in=cleared_ids).update(is_correct=False)
+        answer.is_correct = is_correct
+        answer.save(update_fields=['is_correct'])
+
+    return JsonResponse({
+        'is_correct': answer.is_correct,
+        'cleared_answer_ids': cleared_ids,
+    })
