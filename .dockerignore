@@ -7,8 +7,6 @@ __pycache__
 *.py[cod]
 *.sqlite3
 .env
-.env.*
-!.env.example
 .idea
 .vscode
 staticfiles

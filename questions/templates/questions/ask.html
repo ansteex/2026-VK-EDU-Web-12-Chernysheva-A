@@ -8,25 +8,57 @@
     <section class="ask-page">
         <h1>Новый вопрос</h1>
 
-        <form method="post">
-            {% csrf_token %}
+        <div class="alert alert-danger" role="alert">
+            Вопрос не был добавлен. Проверьте заполненные поля.
+        </div>
 
-            {% for field in form %}
-                <div>
-                    <label for="{{ field.id_for_label }}" class="form-label">
-                        {{ field.label }}
-                    </label>
-                    {{ field }}
+        <form>
+            <label for="question-title" class="form-label">
+                Заголовок вопроса:
+            </label>
+            <input
+                type="text"
+                id="question-title"
+                name="question-title"
+                class="form-control is-invalid"
+                maxlength="150"
+                placeholder="Кратко сформулируйте вопрос"
+                required
+            >
+            <div class="invalid-feedback">
+                Заголовок должен содержать не менее 5 символов.
+            </div>
+            <div class="form-text">Максимум 150 символов.</div>
 
-                    {% if field.help_text %}
-                        <div class="form-text">{{ field.help_text }}</div>
-                    {% endif %}
+            <label for="question-text" class="form-label">
+                Текст вопроса:
+            </label>
+            <textarea
+                id="question-text"
+                name="question-text"
+                rows="5"
+                class="form-control"
+                required
+            ></textarea>
+            <div class="form-text">
+                Подробно опишите проблему и ожидаемый результат.
+            </div>
 
-                    {% for error in field.errors %}
-                        <div class="text-danger">{{ error }}</div>
-                    {% endfor %}
-                </div>
-            {% endfor %}
+            <label for="question-tags" class="form-label">
+                Теги (через запятую):
+            </label>
+            <input
+                type="text"
+                id="question-tags"
+                name="question-tags"
+                class="form-control is-invalid"
+            >
+            <div class="invalid-feedback">
+                Можно указать не более трёх тегов.
+            </div>
+            <div class="form-text">
+                Укажите не более трёх тегов через запятую.
+            </div>
 
             <button type="submit" class="btn save-button">
                 Отправить вопрос

@@ -1,21 +1,21 @@
-<article class="answer" id="answer-{{ answer.id }}">
+{% load static %}
+
+<article class="answer">
     <div class="answer-content">
         <img
-            src="{{ answer.author.profile.avatar_url }}"
+            src="{% static answer.avatar %}"
             alt="Аватар автора ответа"
         >
 
         <div class="question-text">
-            <h3>Ответ {{ answer.author.username }}</h3>
+            <h3>Ответ {{ answer.author }}</h3>
             <p>{{ answer.text }}</p>
 
             <label>
                 <input
                     type="checkbox"
-                    class="correct-answer-checkbox"
-                    data-correct-url="{% url 'questions:mark_correct' answer_id=answer.id %}"
                     {% if answer.is_correct %}checked{% endif %}
-                    {% if user.id != question.author_id %}disabled{% endif %}
+                    disabled
                 >
                 Правильный ответ
             </label>
@@ -23,28 +23,20 @@
     </div>
 
     <div class="question-meta">
-        <time>{{ answer.created_at|date:"d.m.Y H:i" }}</time>
+        <time>{{ answer.created_at }}</time>
     </div>
 
-    <div class="votes" data-vote-url="{% url 'questions:vote_answer' answer_id=answer.id %}">
+    <div class="votes">
         <span class="vote-count">{{ answer.rating }}</span>
         <button
             type="button"
-            class="vote-button{% if answer.user_vote == 1 %} liked{% endif %}"
-            data-vote-value="1"
-            {% if not user.is_authenticated %}
-                disabled title="Войдите, чтобы поставить оценку"
-            {% endif %}
+            class="vote-button{% if answer.vote_state == 'liked' %} liked{% endif %}"
         >
             +
         </button>
         <button
             type="button"
-            class="vote-button{% if answer.user_vote == -1 %} disliked{% endif %}"
-            data-vote-value="-1"
-            {% if not user.is_authenticated %}
-                disabled title="Войдите, чтобы поставить оценку"
-            {% endif %}
+            class="vote-button{% if answer.vote_state == 'disliked' %} disliked{% endif %}"
         >
             -
         </button>
